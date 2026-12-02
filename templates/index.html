@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RSAudit</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="/">RSAudit</a>
+  <div class="topmeta">RSA MODULUS ANALYSIS</div>
+</header>
+
+<main>
+  <section class="page-head">
+    <h1>RSA key audit</h1>
+    <p>Test an RSA modulus with Lenstra's elliptic-curve factorization method.</p>
+  </section>
+
+  {% if error %}<div class="alert error">{{ error }}</div>{% endif %}
+
+  <section class="workspace">
+    <form method="post" action="{{ url_for('audit') }}" id="audit-form">
+      <div class="form-topline">
+        <label for="modulus">RSA modulus (n)</label>
+        <button class="text-button" type="button" id="show-generator">Generate random n</button>
+      </div>
+      <textarea id="modulus" name="modulus" rows="4" required spellcheck="false"
+        placeholder="Paste a decimal modulus or hexadecimal value beginning with 0x">{{ submitted_n or (demo.n if demo else '') }}</textarea>
+
+      <div class="generator" id="generator-panel" {% if not demo and not show_generator %}hidden{% endif %}>
+        <div class="generator-fields">
+          <div class="field">
+            <label for="p_bits">Prime p size</label>
+            <select id="p_bits" name="p_bits">
+              {% for size in [16, 20, 24, 28, 32, 40, 48, 64] %}
+              <option value="{{ size }}" {% if (submitted_p_bits or 24) == size %}selected{% endif %}>{{ size }} bits</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="field">
+            <label for="q_bits">Prime q size</label>
+            <select id="q_bits" name="q_bits">
+              {% for size in [16, 20, 24, 28, 32, 40, 48, 64] %}
+              <option value="{{ size }}" {% if (submitted_q_bits or 32) == size %}selected{% endif %}>{{ size }} bits</option>
+              {% endfor %}
+            </select>
+          </div>
+          <button type="button" class="secondary" id="generate-modulus">Generate modulus</button>
+        </div>
+        {% if demo %}
+        <div class="generated-note">A {{ demo.bits }}-bit test modulus has been generated and placed in the field above.</div>
+        {% endif %}
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label for="exponent">Public exponent (e)</label>
+          <input id="exponent" name="exponent" value="{{ submitted_e or '65537' }}" required>
+        </div>
+        <div class="field">
+          <label for="b1">ECM bound (B1)</label>
+          <input id="b1" name="b1" type="number" min="100" max="100000" value="{{ submitted_b1 or 2000 }}">
+        </div>
+        <div class="field">
+          <label for="curves">Maximum curves</label>
+          <input id="curves" name="curves" type="number" min="1" max="500" value="{{ submitted_curves or 30 }}">
+        </div>
+      </div>
+      <div class="form-actions">
+        <span class="muted">Analysis runs locally in your browser session.</span>
+        <button type="submit">Run audit</button>
+      </div>
+    </form>
+  </section>
+
+  {% if result %}
+  <section class="results">
+    <div class="result-heading">
+      <h2>Audit result</h2>
+      {% if result.factor %}<span class="status critical">FACTOR FOUND</span>
+      {% else %}<span class="status review">NO FACTOR FOUND</span>{% endif %}
+    </div>
+    <div class="metrics">
+      <div class="metric"><span>MODULUS SIZE</span><strong>{{ result.bits }} bits</strong></div>
+      <div class="metric"><span>METHOD</span><strong>{{ result.method }}</strong></div>
+      <div class="metric"><span>CURVES USED</span><strong>{{ result.curves }}</strong></div>
+      <div class="metric"><span>ELAPSED</span><strong>{{ result.elapsed }} s</strong></div>
+    </div>
+    {% if result.factor %}
+    <div class="factor-box">
+      <div class="factor-line"><span>p</span><code>{{ result.factor }}</code></div>
+      <div class="factor-line"><span>q</span><code>{{ result.cofactor }}</code></div>
+      <p class="muted">A non-trivial factor was found. Treat the associated private key as compromised.</p>
+    </div>
+    {% endif %}
+    <div class="findings">
+      {% for item in result.findings %}
+      <div class="finding">
+        <span class="level {{ item.level }}">{{ item.level|upper }}</span>
+        <div><strong>{{ item.title }}</strong><p>{{ item.detail }}</p></div>
+      </div>
+      {% endfor %}
+    </div>
+    <div class="report-actions">
+      <button type="button" class="secondary" id="download-report">Download report</button>
+    </div>
+    <script id="report-data" type="application/json">{{ result|tojson }}</script>
+  </section>
+  {% endif %}
+
+  <section class="method-note">
+    <h2>About this test</h2>
+    <p>RSAudit checks small prime divisors first, then runs Lenstra ECM Stage 1 using Montgomery x/z coordinates. A factor found by the test indicates that the modulus is compromised. A run that finds no factor is inconclusive and does not prove that the key is secure.</p>
+  </section>
+
+  <footer>RSAudit · Local research tool · ECM Stage 1</footer>
+</main>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
